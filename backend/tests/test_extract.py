@@ -397,11 +397,12 @@ def test_only_photos_and_lone_sparse_pages_are_captioned(
         captioned.append(image.parent.name)
         return "a test photo"
 
-    use_answer(monkeypatch, facts(doc_type="note", amount=None))
+    sent = use_answer(monkeypatch, facts(doc_type="note", amount=None))
     monkeypatch.setattr(extract, "_caption", fake_caption)
 
     list(run_extract(conn, paths))
 
+    assert sum("Photo description: a test photo" in text for text in sent) == 1  # the photo's title sees it
     rows = {
         r["source_filename"]: r["caption"]
         for r in conn.execute(
@@ -437,6 +438,12 @@ def test_fast_mode_uses_small_model_and_leaves_photos_pending(
 
     monkeypatch.setattr(extract, "_ask_llm", fake)
     monkeypatch.setattr(extract, "_caption", lambda image: pytest.fail("fast mode must not caption"))
+    # The receipt shows "$" without a total, so the money-only pass runs; fake it too.
+    monkeypatch.setattr(
+        extract,
+        "_money_second_pass",
+        lambda text, kind, model=None: MoneyFacts(party=None, date=None, grand_total=None),
+    )
 
     results = {r.source_filename: r.status for r in run_extract(conn, paths, fast=True)}
 

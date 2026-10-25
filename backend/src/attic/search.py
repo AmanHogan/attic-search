@@ -13,6 +13,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 
 import numpy as np
+import ollama
 
 from attic import config, index
 
@@ -173,6 +174,9 @@ def search(
 ) -> list[SearchHit]:
     """Find the pages that best match a query, using keyword and meaning search together.
 
+    Meaning search needs the local embedding model; if Ollama isn't reachable, the
+    results come from keyword search alone rather than failing.
+
     Args:
         conn (sqlite3.Connection): Open archive database.
         query (str): What to search for, in plain words.
@@ -185,7 +189,10 @@ def search(
     """
     where, params = _filters(doc_type, year)
     keyword = _keyword_ranks(conn, query, where, params)
-    meaning = _meaning_ranks(conn, query, where, params)
+    try:
+        meaning = _meaning_ranks(conn, query, where, params)
+    except (ConnectionError, ollama.ResponseError):
+        meaning = []  # the embedding model isn't running: keyword matches still work
 
     scores: dict[str, float] = defaultdict(float)
     for ranks in (keyword, meaning):

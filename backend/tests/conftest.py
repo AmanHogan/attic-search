@@ -148,3 +148,21 @@ def no_min_image_side(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch (pytest.MonkeyPatch): Pytest's patching helper.
     """
     monkeypatch.setattr(config, "IMAGE_MIN_SIDE", 0)
+
+
+@pytest.fixture(autouse=True)
+def no_real_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Fail any test that reaches the real Ollama, so tests never depend on a running model.
+
+    Tests replace the model-calling helpers they need; this catches one that slips through.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest's patching helper.
+    """
+    import ollama
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise AssertionError("a test called the real Ollama; fake the model call instead")
+
+    monkeypatch.setattr(ollama, "chat", refuse)
+    monkeypatch.setattr(ollama, "embed", refuse)

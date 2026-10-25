@@ -3,6 +3,7 @@ from collections.abc import Callable
 
 import pytest
 
+from attic import index
 from attic.extract import DocFacts
 from attic.search import search
 
@@ -107,3 +108,19 @@ def test_keyword_search_works_before_indexing(
 @pytest.mark.usefixtures("archive")
 def test_no_matches(conn: sqlite3.Connection) -> None:
     assert search(conn, "zz", doc_type="photo") == []
+
+
+@pytest.mark.usefixtures("archive")
+def test_keyword_results_when_the_model_is_off(
+    conn: sqlite3.Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """With Ollama unreachable, search falls back to keyword matches instead of failing."""
+
+    def offline(texts: list[str], prefix: str) -> None:
+        raise ConnectionError("Failed to connect to Ollama")
+
+    monkeypatch.setattr(index, "embed", offline)
+
+    hits = search(conn, "oil change")
+
+    assert hits and hits[0].matched_by == "keyword"

@@ -431,9 +431,10 @@ def _describe(
 ) -> tuple[DocFacts, str | None]:
     """Run every model call a document needs: its facts, a missing total, and a photo caption.
 
-    Only real photos are captioned: a document the model calls a photo, or a one-page
-    document with almost no text. A multi-page scan with sparse OCR is not, since a
-    description of its first page says little and costs a whole extra model call.
+    Only real photos are captioned: a one-page document with almost no text, which is
+    captioned first so its title and type are based on the caption, or a document the
+    model calls a photo. A multi-page scan with sparse OCR is not, since a description of
+    its first page says little and costs a whole extra model call.
 
     Touches no database, so it is safe to run from a worker thread.
 
@@ -452,10 +453,16 @@ def _describe(
     if fast and not FINANCIAL_RE.search(text):
         facts = _ask_llm(text, scanned_at, config.EXTRACT_FAST_MODEL)
         return facts, None
+    if image is not None and single_page and len(text.strip()) < config.CAPTION_MAX_CHARS:
+        # A photo: describe it first, so the title and type come from what it shows rather
+        # than from the few stray characters OCR found in it.
+        caption = _caption(image)
+        facts = _ask_llm(f"{text}\n\nPhoto description: {caption}".strip(), scanned_at)
+        _fill_missing_total(facts, text)
+        return facts, caption
     facts = _ask_llm(text, scanned_at)
     _fill_missing_total(facts, text)
-    sparse = single_page and len(text.strip()) < config.CAPTION_MAX_CHARS
-    if image is None or not (facts.doc_type == "photo" or sparse):
+    if image is None or facts.doc_type != "photo":
         return facts, None
     return facts, _caption(image)
 
