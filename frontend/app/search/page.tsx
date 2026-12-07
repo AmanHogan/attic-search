@@ -1,7 +1,16 @@
+import { ArrowUp } from "lucide-react";
 import Link from "next/link";
+import { FileThumb } from "@/components/file-thumb";
+import { PageGlow } from "@/components/page-glow";
+import { PageHero } from "@/components/page-hero";
 import { PdfLink } from "@/components/pdf-link";
-import { TextFileIcon } from "@/components/text-file-icon";
+import { SiteHeader } from "@/components/site-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { api, formatDates, type SearchHit } from "@/lib/api";
+
+const EXAMPLES = ["oil change", "scholarship", "Van Vleet", "transcript"];
 
 interface Props {
   searchParams: Promise<{ q?: string }>;
@@ -9,76 +18,70 @@ interface Props {
 
 export default async function SearchPage({ searchParams }: Props) {
   const { q } = await searchParams;
-  const hits = q
-    ? (
-        await api<{ hits: SearchHit[] }>(
-          `/api/search?q=${encodeURIComponent(q)}`,
-        )
-      ).hits
-    : [];
+  const hits = q ? (await api<{ hits: SearchHit[] }>(`/api/search?q=${encodeURIComponent(q)}`)).hits : [];
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold tracking-tight">Search</h1>
-      <p className="-mt-4 text-sm text-muted">
-        Matches both exact words and meaning, so “contacts” finds a page that
-        says “contact lens”.
-      </p>
-
-      <form className="flex gap-2">
-        <input
-          name="q"
-          defaultValue={q ?? ""}
-          placeholder="oil change, scholarship, grandma…"
-          className="flex-1 rounded-lg border border-line bg-card px-4 py-3 text-sm outline-none focus:border-accent"
+    <div className="relative isolate flex min-h-svh flex-col overflow-clip">
+      <PageGlow />
+      <SiteHeader />
+      <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-[12vh] pb-10">
+        <PageHero
+          title="Search your archive"
+          subtitle="Matches exact words and meaning, so “contacts” also finds a page about a contact lens."
         />
-        <button className="rounded-lg bg-accent px-5 py-3 text-sm font-medium text-white">
-          Search
-        </button>
-      </form>
 
-      {q && hits.length === 0 && (
-        <p className="text-sm text-muted">No matches.</p>
-      )}
+        {/* Styled like the chat's message box, so the two pages feel the same. */}
+        <form className="relative rounded-3xl border bg-background/85 shadow-sm backdrop-blur transition-colors focus-within:border-ring">
+          <Input
+            name="q"
+            defaultValue={q ?? ""}
+            placeholder="oil change, scholarship, grandma…"
+            autoFocus={!q}
+            className="h-16 rounded-3xl border-0 bg-transparent px-5 pr-16 text-base shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
+          />
+          <Button type="submit" size="icon-lg" className="absolute top-3 right-3 rounded-full [&_svg]:size-5" aria-label="Search">
+            <ArrowUp />
+          </Button>
+        </form>
 
-      <div className="space-y-3">
-        {hits.map((hit) => (
-          <div
-            key={hit.page_id}
-            className="rounded-lg border border-line bg-card p-4 hover:border-accent"
-          >
-            <Link href={`/documents/${hit.doc_id}`} className="flex gap-4">
-              {hit.image_path ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={`/api/pages/${hit.page_id}/thumb`}
-                  alt=""
-                  className="h-24 w-20 shrink-0 rounded border border-line object-cover"
-                />
-              ) : (
-                <TextFileIcon className="h-24 w-20" />
-              )}
-              <div className="min-w-0">
-                <p className="font-medium">{hit.title ?? "Untitled"}</p>
-                <p className="text-xs text-muted">
-                  {hit.doc_type ?? "?"} ·{" "}
-                  {formatDates(hit.date_start, hit.date_end)} · page{" "}
-                  {hit.page_no} · matched by {hit.matched_by}
-                </p>
-                <p className="mt-2 line-clamp-3 text-sm text-muted">
-                  {hit.snippet}
-                </p>
-              </div>
-            </Link>
-            <div className="mt-2">
-              <PdfLink
-                pageId={hit.page_id}
-                pageNo={hit.page_no}
-                filename={hit.source_filename}
-              />
-            </div>
+        {!q && (
+          <div className="flex flex-wrap justify-center gap-2">
+            {EXAMPLES.map((example) => (
+              <Button key={example} variant="outline" size="lg" asChild className="rounded-full bg-background/60 px-4 font-normal backdrop-blur">
+                <Link href={`/search?q=${encodeURIComponent(example)}`}>{example}</Link>
+              </Button>
+            ))}
           </div>
-        ))}
+        )}
+
+        {q && hits.length === 0 && <p className="text-center text-muted-foreground">No matches for “{q}”.</p>}
+
+        {hits.length > 0 && (
+          <div className="space-y-3 pt-2">
+            {hits.map((hit) => (
+              <div key={hit.page_id} className="rounded-xl border bg-background/70 p-4 backdrop-blur transition-colors hover:bg-muted/40">
+                <Link href={`/documents/${hit.doc_id}`} className="flex gap-4">
+                  <FileThumb pageId={hit.page_id} hasImage={Boolean(hit.image_path)} className="h-24 w-[4.5rem]" />
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-start gap-2">
+                      <p className="font-medium">{hit.title ?? "Untitled"}</p>
+                      <Badge variant="outline" className="shrink-0">
+                        {hit.matched_by}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {hit.doc_type ?? "document"} · {formatDates(hit.date_start, hit.date_end)} · page {hit.page_no}
+                    </p>
+                    <p className="line-clamp-3 text-sm text-muted-foreground">{hit.snippet}</p>
+                  </div>
+                </Link>
+                <div className="mt-2 pl-[5.5rem]">
+                  <PdfLink pageId={hit.page_id} pageNo={hit.page_no} filename={hit.source_filename} />
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

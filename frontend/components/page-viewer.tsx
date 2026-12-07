@@ -1,75 +1,60 @@
 "use client";
 
+import { ExternalLink, FileText, Image as ImageIcon, Type } from "lucide-react";
 import { useState } from "react";
+import { FileThumb } from "@/components/file-thumb";
+import { Button } from "@/components/ui/button";
 import type { Page } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
-/** Shown in place of a page image for a text-native file, which has none. */
-function TextOnlyNotice({ filename }: { filename: string }) {
-  return (
-    <div className="flex items-center gap-3 rounded-lg border border-line bg-card px-4 py-3">
-      <svg
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-        className="h-8 w-8 shrink-0 text-muted"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.5"
-      >
-        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
-        <path d="M14 3v5h5M8.5 13h7M8.5 16.5h7" />
-      </svg>
-      <p className="text-xs text-muted">
-        <span className="text-foreground">{filename}</span> is a text file, so it has no page image.
-      </p>
-    </div>
-  );
-}
-
-/** Page image beside its text, with thumbnails when a document has several pages. */
+/** A document's pages: the image or its text, with thumbnails when there are several. */
 export function PageViewer({ pages }: { pages: Page[] }) {
   const [index, setIndex] = useState(0);
   const [showText, setShowText] = useState(false);
   const page = pages[index];
 
-  if (!page) return <p className="text-sm text-muted">This document has no pages.</p>;
+  if (!page) return <p className="text-sm text-muted-foreground">This document has no pages.</p>;
 
-  // A text-native file has nothing to show but its text, so the toggle is pointless.
+  // A page with no image (Word file, code, a long PDF's later pages) can only show its text.
   const hasImage = Boolean(page.has_image);
   const text = !hasImage || showText;
-  const thumbs = pages.filter((p) => p.has_image);
+  const isPdf = page.source_filename.toLowerCase().endsWith(".pdf");
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-4">
-        <p className="text-xs text-muted">
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="min-w-0 truncate text-xs text-muted-foreground">
           Page {page.page_no} of {pages.length} · {page.source_filename}
           {page.confidence !== null && hasImage && ` · OCR ${(page.confidence * 100).toFixed(0)}%`}
         </p>
-        {hasImage && (
-          <button
-            onClick={() => setShowText((v) => !v)}
-            className="rounded-full border border-line px-3 py-1 text-xs text-muted hover:text-foreground"
-          >
-            {showText ? "Show image" : "Show text"}
-          </button>
-        )}
+        <div className="flex gap-2">
+          {!hasImage && isPdf && (
+            <Button variant="outline" size="sm" asChild>
+              <a href={`/api/pages/${page.page_id}/pdf`} target="_blank" rel="noreferrer">
+                Open PDF at page {page.page_no} <ExternalLink />
+              </a>
+            </Button>
+          )}
+          {hasImage && (
+            <Button variant="outline" size="sm" onClick={() => setShowText((v) => !v)}>
+              {showText ? <ImageIcon /> : <Type />}
+              {showText ? "Show image" : "Show text"}
+            </Button>
+          )}
+        </div>
       </div>
 
-      {!hasImage && page.source_filename.toLowerCase().endsWith(".pdf") ? (
-        <a
-          href={`/api/pages/${page.page_id}/pdf`}
-          target="_blank"
-          rel="noreferrer"
-          className="inline-block rounded-full border border-line px-3 py-1 text-xs text-muted hover:text-foreground"
-        >
-          Open original PDF at page {page.page_no}
-        </a>
-      ) : (
-        !hasImage && <TextOnlyNotice filename={page.source_filename} />
+      {!hasImage && !isPdf && (
+        <div className="flex items-center gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
+          <FileText className="size-5 shrink-0" strokeWidth={1.5} />
+          <span>
+            <span className="text-foreground">{page.source_filename}</span> is a text file, so it has no page image.
+          </span>
+        </div>
       )}
 
       {text ? (
-        <pre className="max-h-[70vh] overflow-auto whitespace-pre-wrap rounded-lg border border-line bg-card p-4 text-xs leading-relaxed">
+        <pre className="max-h-[75vh] overflow-auto rounded-xl border bg-muted/30 p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
           {page.text || "(no text)"}
         </pre>
       ) : (
@@ -78,30 +63,26 @@ export function PageViewer({ pages }: { pages: Page[] }) {
           <img
             src={`/api/pages/${page.page_id}/image`}
             alt={`Page ${page.page_no}`}
-            className="max-h-[70vh] w-full rounded-lg border border-line bg-card object-contain"
+            className="max-h-[75vh] w-full rounded-xl border bg-muted/30 object-contain"
           />
         </a>
       )}
 
-      {pages.length > 1 && thumbs.length > 0 && (
+      {pages.length > 1 && (
         <div className="flex gap-2 overflow-x-auto pb-1">
           {pages.map((p, i) => (
-            <button key={p.page_id} onClick={() => setIndex(i)} className="shrink-0">
-              {p.has_image ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={`/api/pages/${p.page_id}/thumb`}
-                  alt={`Page ${p.page_no}`}
-                  className={`h-20 w-16 rounded border object-cover ${
-                    i === index ? "border-accent" : "border-line opacity-70"
-                  }`}
-                />
-              ) : (
-                <span
-                  className={`flex h-20 w-16 items-center justify-center rounded border text-xs ${
-                    i === index ? "border-accent text-foreground" : "border-line text-muted"
-                  }`}
-                >
+            <button
+              key={p.page_id}
+              onClick={() => setIndex(i)}
+              aria-label={`Page ${p.page_no}`}
+              className={cn(
+                "relative shrink-0 rounded-md ring-offset-2 ring-offset-background transition",
+                i === index ? "ring-2 ring-ring" : "opacity-60 hover:opacity-100",
+              )}
+            >
+              <FileThumb pageId={p.page_id} hasImage={Boolean(p.has_image)} className="h-20 w-16" />
+              {!p.has_image && (
+                <span className="absolute inset-x-0 bottom-1 text-center text-[10px] text-muted-foreground">
                   {p.page_no}
                 </span>
               )}

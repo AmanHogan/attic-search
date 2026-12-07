@@ -1,5 +1,6 @@
-import { ChatThread } from "@/components/chat-thread";
+import { redirect } from "next/navigation";
 
-export default function NewChatPage() {
-  return <ChatThread chatId={null} initialMessages={[]} />;
+/** Old address for a new chat; the home page is a new chat now. */
+export default function ChatIndex() {
+  redirect("/");
 }

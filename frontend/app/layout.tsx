@@ -1,38 +1,45 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import { Geist, Geist_Mono } from "next/font/google";
+import { AppSidebar } from "@/components/app-sidebar";
+import { ThemeProvider } from "@/components/theme-provider";
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
+import { Toaster } from "@/components/ui/sonner";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { api, type Chat, type Stats } from "@/lib/api";
+import { cn } from "@/lib/utils";
 import "./globals.css";
 
+const geist = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
+
 export const metadata: Metadata = {
-  title: "attic",
-  description: "Your scanned paper, searchable.",
+  title: "kubedex",
+  description: "Ask questions about your own documents, receipts, schoolwork, and code.",
 };
 
-const NAV = [
-  { href: "/", label: "Ask" },
-  { href: "/chat", label: "Chat" },
-  { href: "/documents", label: "Documents" },
-  { href: "/search", label: "Search" },
-];
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  // The sidebar's chat list lives here, so router.refresh() after a new message updates it.
+  let chats: Chat[] = [];
+  let stats: Stats | null = null;
+  let error: string | null = null;
+  try {
+    [chats, stats] = await Promise.all([api<Chat[]>("/api/chats"), api<Stats>("/api/stats")]);
+  } catch (e) {
+    error = e instanceof Error ? e.message : String(e);
+  }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
-      <body className="min-h-screen antialiased">
-        <header className="border-b border-line">
-          <nav className="mx-auto flex max-w-6xl items-center gap-6 px-6 py-4">
-            <Link href="/" className="text-lg font-semibold tracking-tight">
-              attic
-            </Link>
-            <div className="flex gap-4 text-sm">
-              {NAV.map((item) => (
-                <Link key={item.href} href={item.href} className="text-muted hover:text-foreground">
-                  {item.label}
-                </Link>
-              ))}
-            </div>
-          </nav>
-        </header>
-        <main className="mx-auto max-w-6xl px-6 py-8">{children}</main>
+    <html lang="en" suppressHydrationWarning className={cn("font-sans", geist.variable, geistMono.variable)}>
+      <body className="antialiased">
+        <ThemeProvider>
+          <TooltipProvider>
+            <SidebarProvider>
+              <AppSidebar chats={chats} documents={stats?.documents ?? null} error={error} />
+              <SidebarInset className="min-w-0">{children}</SidebarInset>
+            </SidebarProvider>
+            <Toaster position="top-center" />
+          </TooltipProvider>
+        </ThemeProvider>
       </body>
     </html>
   );
