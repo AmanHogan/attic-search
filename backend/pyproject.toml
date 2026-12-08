@@ -6,11 +6,13 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "fastapi>=0.142.2",
     "imagehash>=4.3",
+    "langchain-ollama>=1.2.0",
+    "langgraph>=1.2.25",
     "numpy>=2.5.3",
-    "ocrmac>=1.0.1",
     "ollama>=0.6.2",
     "pillow>=11.0",
     "pymupdf>=1.25",
+    "pyobjc-framework-vision>=12.2",
     "python-docx>=1.2.0",
     "python-multipart>=0.0.32",
     "python-pptx>=1.0.2",
@@ -57,9 +59,9 @@ select = [
 [tool.mypy]
 python_version = "3.13"
 strict = true
-untyped_calls_exclude = ["pymupdf", "ocrmac"]
+untyped_calls_exclude = ["pymupdf", "Vision", "Foundation", "objc"]
 files = ["src", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["pymupdf", "imagehash", "ocrmac", "ocrmac.*"]
+module = ["pymupdf", "imagehash", "Vision", "Foundation", "objc"]
 ignore_missing_imports = true

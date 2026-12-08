@@ -1,27 +1,27 @@
 import sqlite3
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import pytest
 
-from attic import config, extract
-from attic.config import Paths
-from attic.extract import AmountFacts, DocFacts, MoneyFacts, run_extract
-from attic.ingest import ingest_inbox
-from attic.text import run_ocr
+from attic.core import config
+from attic.core.config import Paths
+from attic.pipeline import extract
+from attic.pipeline.extract import AmountFacts, DocFacts, MoneyFacts, run_extract
+from attic.pipeline.ingest import ingest_inbox
+from attic.pipeline.ocr import run_ocr
 
 
-def facts(**overrides: Any) -> DocFacts:
+def facts(**overrides: object) -> DocFacts:
     """Build a model answer with sensible defaults, overriding any fields given.
 
     Args:
-        **overrides (Any): DocFacts fields to replace.
+        **overrides (object): DocFacts fields to replace.
 
     Returns:
         DocFacts: A fake model answer.
     """
-    base: dict[str, Any] = {
+    base: dict[str, object] = {
         "doc_type": "receipt",
         "title": " Oil change ",
         "date_start": "2024-03-05",
@@ -39,7 +39,7 @@ def facts(**overrides: Any) -> DocFacts:
             category="car",
         ),
     }
-    return DocFacts(**(base | overrides))
+    return DocFacts.model_validate(base | overrides)
 
 
 @pytest.fixture

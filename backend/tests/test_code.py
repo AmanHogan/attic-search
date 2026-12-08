@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-from attic import extract
-from attic.code import find_projects, ingest_project, notebook_text
-from attic.config import Paths
-from attic.extract import ProjectFacts, run_extract
-from attic.text import run_ocr
+from attic.core.config import Paths
+from attic.pipeline import extract
+from attic.pipeline.code import find_projects, ingest_project, notebook_text
+from attic.pipeline.extract import ProjectFacts, run_extract
+from attic.pipeline.ocr import run_ocr
 
 
 def write(path: Path, text: str = "x") -> None:

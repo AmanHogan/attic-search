@@ -8,11 +8,12 @@ import docx
 import pytest
 from PIL import Image
 
-from attic import config, text
-from attic.config import Paths
-from attic.db import SCHEMA_VERSION, connect, init_db
-from attic.ingest import inbox_files, ingest_file, ingest_inbox
-from attic.text import run_ocr
+from attic.core import config
+from attic.core.config import Paths
+from attic.core.db import SCHEMA_VERSION, connect, init_db
+from attic.pipeline import ocr
+from attic.pipeline.ingest import inbox_files, ingest_file, ingest_inbox
+from attic.pipeline.ocr import run_ocr
 
 
 def count(conn: sqlite3.Connection, table: str) -> int:
@@ -286,7 +287,7 @@ def test_docx_text_includes_tables(tmp_path: Path) -> None:
     path = tmp_path / "lab.docx"
     document.save(str(path))
 
-    assert text._docx_text(path) == "Muscle lab results\nBiceps\t42 N"
+    assert ocr._docx_text(path) == "Muscle lab results\nBiceps\t42 N"
 
 
 def test_inbox_walk_skips_lock_files_and_finds_subfolders(paths: Paths) -> None:

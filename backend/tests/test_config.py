@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from attic.config import find_home, get_paths
+from attic.core.config import find_home, get_paths
 
 
 def test_find_home_walks_up_to_the_archive(tmp_path: Path) -> None:

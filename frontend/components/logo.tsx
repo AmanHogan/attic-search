@@ -27,9 +27,9 @@ export function Logo({ className }: { className?: string }) {
       {corners.map(([x, y]) => (
         <circle key={`${x},${y}`} cx={x} cy={y} r="1.9" fill="currentColor" />
       ))}
-      <g fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-        <circle cx="14.6" cy="14.6" r="4.6" />
-        <path d="m18 18 3.6 3.6" />
+      <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+        <circle cx="15.2" cy="15.2" r="3.6" />
+        <path d="m17.8 17.8 2.8 2.8" />
       </g>
     </svg>
   );

@@ -4,10 +4,10 @@ from pathlib import Path
 
 import pytest
 
-from attic.config import Paths
-from attic.ingest import ingest_inbox
-from attic.merge import merge_documents
-from attic.text import run_ocr
+from attic.core.config import Paths
+from attic.pipeline.ingest import ingest_inbox
+from attic.pipeline.merge import merge_documents
+from attic.pipeline.ocr import run_ocr
 
 
 @pytest.fixture

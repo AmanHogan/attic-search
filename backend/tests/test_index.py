@@ -4,11 +4,11 @@ from itertools import pairwise
 
 import pytest
 
-from attic import index
-from attic.config import Paths
-from attic.extract import DocFacts
-from attic.index import run_index
-from attic.text import run_ocr
+from attic.core.config import Paths
+from attic.pipeline import index
+from attic.pipeline.extract import DocFacts
+from attic.pipeline.index import run_index
+from attic.pipeline.ocr import run_ocr
 
 
 def doc(title: str, doc_type: str = "letter", when: str | None = "2024-03-05") -> DocFacts:

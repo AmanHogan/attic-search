@@ -1,11 +1,10 @@
 "use client";
 
-import { ChevronDown, Database, FileSearch } from "lucide-react";
-import Link from "next/link";
+import { Check, ChevronDown, Database, FileSearch } from "lucide-react";
 import { useState } from "react";
 import { Markdown } from "@/components/chat/markdown";
 import { FileThumb } from "@/components/file-thumb";
-import { PdfLink } from "@/components/pdf-link";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDates, type SearchHit } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -20,7 +19,10 @@ export function UserMessage({ text, standalone }: { text: string; standalone?: s
   );
 }
 
-/** An answer: formatted text, then buttons to show the sources or the query behind it. */
+/**
+ * An answer: formatted text, then buttons to show the sources or the query behind it.
+ * Clicking a citation [n] or a source card calls `onOpenSource`, which shows it beside the chat.
+ */
 export function AssistantMessage({
   text,
   route,
@@ -28,6 +30,8 @@ export function AssistantMessage({
   sql,
   rows,
   sources,
+  openSourceId,
+  onOpenSource,
 }: {
   text: string;
   route: "rag" | "sql" | null;
@@ -35,13 +39,20 @@ export function AssistantMessage({
   sql: string | null;
   rows: Record<string, unknown>[];
   sources: SearchHit[];
+  openSourceId?: string | null;
+  onOpenSource?: (source: SearchHit) => void;
 }) {
   const [open, setOpen] = useState<"sources" | "query" | null>(null);
   const toggle = (panel: "sources" | "query") => setOpen((current) => (current === panel ? null : panel));
 
   return (
     <div className="space-y-3">
-      <Markdown>{text}</Markdown>
+      <Markdown
+        citations={sources.length}
+        onCite={onOpenSource && ((n) => onOpenSource(sources[n - 1]))}
+      >
+        {text}
+      </Markdown>
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
 
       {(sources.length > 0 || sql) && (
@@ -68,7 +79,7 @@ export function AssistantMessage({
         </div>
       )}
 
-      {open === "sources" && <SourceList sources={sources} />}
+      {open === "sources" && <SourceList sources={sources} openSourceId={openSourceId} onOpen={onOpenSource} />}
       {open === "query" && sql && (
         <div className="space-y-2">
           <pre className="overflow-x-auto rounded-xl border bg-muted/50 p-3 font-mono text-xs leading-relaxed">{sql}</pre>
@@ -83,35 +94,74 @@ export function AssistantMessage({
   );
 }
 
-/** The cited pages, numbered to match the [n] markers in the answer. */
-function SourceList({ sources }: { sources: SearchHit[] }) {
+/** The cited pages, numbered to match the [n] markers in the answer. A click opens one beside the chat. */
+function SourceList({
+  sources,
+  openSourceId,
+  onOpen,
+}: {
+  sources: SearchHit[];
+  openSourceId?: string | null;
+  onOpen?: (source: SearchHit) => void;
+}) {
   return (
     <div className="grid gap-2 sm:grid-cols-2">
       {sources.map((hit, i) => (
-        <div key={hit.page_id} className="rounded-xl border p-3 transition-colors hover:bg-muted/50">
-          <Link href={`/documents/${hit.doc_id}`} className="flex gap-3">
-            <FileThumb pageId={hit.page_id} hasImage={Boolean(hit.image_path)} className="h-14 w-11" />
-            <div className="min-w-0 text-sm">
-              <p className="truncate font-medium">
+        <button
+          key={hit.page_id}
+          type="button"
+          onClick={() => onOpen?.(hit)}
+          className={cn(
+            "flex gap-3 rounded-xl border p-3 text-left transition-colors hover:bg-muted/50",
+            openSourceId === hit.page_id && "border-foreground/40 bg-muted/50",
+          )}
+        >
+          <FileThumb pageId={hit.page_id} hasImage={Boolean(hit.image_path)} className="h-14 w-11" />
+          <div className="min-w-0 text-sm">
+            <p className="flex items-center gap-2 font-medium">
+              <span className="truncate">
                 <span className="text-muted-foreground">{i + 1}.</span> {hit.title ?? "Untitled"}
-              </p>
-              <p className="truncate text-xs text-muted-foreground">
-                {hit.doc_type ?? "document"} · {formatDates(hit.date_start, hit.date_end)} · page {hit.page_no}
-              </p>
-              <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{hit.snippet}</p>
-            </div>
-          </Link>
-          <div className="mt-1 pl-14">
-            <PdfLink pageId={hit.page_id} pageNo={hit.page_no} filename={hit.source_filename} />
+              </span>
+              {hit.verdict === "related" && (
+                <Badge variant="outline" className="shrink-0 font-normal">
+                  Related
+                </Badge>
+              )}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {hit.doc_type ?? "document"} · {formatDates(hit.date_start, hit.date_end)} · page {hit.page_no}
+            </p>
+            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{hit.snippet}</p>
           </div>
-        </div>
+        </button>
       ))}
     </div>
   );
 }
 
+/**
+ * An answer while it is being worked out: each finished step as a muted line, then the
+ * answer text as the model writes it. Before the first step, the thinking dots.
+ */
+export function StreamingAnswer({ steps, text }: { steps: string[]; text: string }) {
+  if (steps.length === 0 && !text) return <Thinking />;
+  return (
+    <div className="space-y-3" aria-live="polite">
+      <ol className="space-y-1 text-sm text-muted-foreground">
+        {steps.map((step, i) => (
+          <li key={i} className="flex items-start gap-2">
+            <Check className="mt-0.5 size-3.5 shrink-0" />
+            <span className="min-w-0 break-words">{step}</span>
+          </li>
+        ))}
+      </ol>
+      {text ? <Markdown>{text}</Markdown> : <Thinking label="Writing the answer…" />}
+    </div>
+  );
+}
+
 /** Shown while the answer is being worked out. */
-export function Thinking() {
+export function Thinking({ label = "Searching your archive…" }: { label?: string }) {
   return (
     <div className="flex items-center gap-2 text-base text-muted-foreground" aria-live="polite">
       <span className="flex gap-1">
@@ -123,7 +173,7 @@ export function Thinking() {
           />
         ))}
       </span>
-      Searching your archive…
+      {label}
     </div>
   );
 }

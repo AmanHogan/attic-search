@@ -6,9 +6,9 @@
       <circle cx="16" cy="3.5" r="1.9"/><circle cx="26.8" cy="9.75" r="1.9"/><circle cx="26.8" cy="22.25" r="1.9"/>
       <circle cx="16" cy="28.5" r="1.9"/><circle cx="5.2" cy="22.25" r="1.9"/><circle cx="5.2" cy="9.75" r="1.9"/>
     </g>
-    <g fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round">
-      <circle cx="14.6" cy="14.6" r="4.6"/>
-      <path d="m18 18 3.6 3.6"/>
+    <g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round">
+      <circle cx="15.2" cy="15.2" r="3.6"/>
+      <path d="m17.8 17.8 2.8 2.8"/>
     </g>
   </g>
 </svg>

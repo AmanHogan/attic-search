@@ -7,9 +7,12 @@ import { Button } from "@/components/ui/button";
 import type { Page } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
-/** A document's pages: the image or its text, with thumbnails when there are several. */
-export function PageViewer({ pages }: { pages: Page[] }) {
-  const [index, setIndex] = useState(0);
+/**
+ * A document's pages: the image or its text, with thumbnails when there are several.
+ * `initialPageNo` opens it at that page (e.g. the page an answer cited).
+ */
+export function PageViewer({ pages, initialPageNo }: { pages: Page[]; initialPageNo?: number }) {
+  const [index, setIndex] = useState(() => Math.max(0, pages.findIndex((p) => p.page_no === initialPageNo)));
   const [showText, setShowText] = useState(false);
   const page = pages[index];
 
@@ -48,7 +51,8 @@ export function PageViewer({ pages }: { pages: Page[] }) {
         <div className="flex items-center gap-3 rounded-xl border bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
           <FileText className="size-5 shrink-0" strokeWidth={1.5} />
           <span>
-            <span className="text-foreground">{page.source_filename}</span> is a text file, so it has no page image.
+            No image of this page is stored for <span className="text-foreground">{page.source_filename}</span>.
+            Showing the text read from it.
           </span>
         </div>
       )}

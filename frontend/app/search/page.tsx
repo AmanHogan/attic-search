@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { api, formatDates, type SearchHit } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 const EXAMPLES = ["oil change", "scholarship", "Van Vleet", "transcript"];
 
@@ -24,7 +25,13 @@ export default async function SearchPage({ searchParams }: Props) {
     <div className="relative isolate flex min-h-svh flex-col overflow-clip">
       <PageGlow />
       <SiteHeader />
-      <div className="mx-auto w-full max-w-3xl space-y-6 px-4 pt-[12vh] pb-10">
+      {/* With no query the search box sits in the middle of the page, like a new chat. */}
+      <div
+        className={cn(
+          "mx-auto w-full max-w-3xl space-y-6 px-4",
+          q ? "pt-10 pb-10" : "flex flex-1 flex-col justify-center pb-[8vh]",
+        )}
+      >
         <PageHero
           title="Search your archive"
           subtitle="Matches exact words and meaning, so “contacts” also finds a page about a contact lens."

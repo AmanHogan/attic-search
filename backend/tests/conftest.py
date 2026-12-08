@@ -9,13 +9,14 @@ import pymupdf
 import pytest
 from PIL import Image, ImageDraw, ImageFont
 
-from attic import config, extract, index
-from attic.config import Paths, get_paths
-from attic.db import connect, init_db
-from attic.extract import DocFacts, run_extract
-from attic.index import run_index
-from attic.ingest import ingest_inbox
-from attic.text import run_ocr
+from attic.core import config
+from attic.core.config import Paths, get_paths
+from attic.core.db import connect, init_db
+from attic.pipeline import extract, index
+from attic.pipeline.extract import DocFacts, run_extract
+from attic.pipeline.index import run_index
+from attic.pipeline.ingest import ingest_inbox
+from attic.pipeline.ocr import run_ocr
 
 
 @pytest.fixture
@@ -166,3 +167,16 @@ def no_real_model(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(ollama, "chat", refuse)
     monkeypatch.setattr(ollama, "embed", refuse)
+    # ChatOllama calls the model through a Client instance, not the module functions.
+    monkeypatch.setattr(ollama.Client, "chat", refuse)
+    monkeypatch.setattr(ollama.Client, "embed", refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_libreoffice(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests off LibreOffice: decks take the text-only path, as on a Mac without it.
+
+    Args:
+        monkeypatch (pytest.MonkeyPatch): Pytest's patching helper.
+    """
+    monkeypatch.setattr(config, "SOFFICE", "attic-test-no-soffice")

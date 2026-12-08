@@ -8,11 +8,13 @@ export type DocType =
   | "certificate"
   | "record"
   | "schoolwork"
+  | "textbook"
   | "id_card"
   | "form"
   | "program"
   | "note"
   | "photo"
+  | "project"
   | "other";
 
 export type AmountKind = "receipt" | "estimate" | "award";
@@ -90,6 +92,8 @@ export interface SearchHit {
   snippet: string;
   score: number;
   matched_by: string;
+  /** In an answer: whether the document is what was asked for, or only related. Absent on old answers. */
+  verdict?: "match" | "related" | null;
 }
 
 export interface Answer {
@@ -123,6 +127,62 @@ export interface ChatMessage {
   note: string | null;
   sources: SearchHit[];
   rows: Record<string, unknown>[];
+}
+
+export interface ChatTurn {
+  user: ChatMessage;
+  assistant: ChatMessage;
+}
+
+/** What the server sends while it answers a chat message. */
+export type ChatEvent =
+  | { type: "step"; node: string; label: string }
+  | { type: "token"; text: string }
+  | { type: "turn"; turn: ChatTurn }
+  | { type: "error"; message: string; detail: string | null };
+
+/**
+ * Send a chat message and follow the answer as it is worked out (Server-Sent Events).
+ * `onEvent` sees every step and piece of text; the stored turn is returned at the end.
+ */
+export async function streamChatMessage(
+  chatId: string,
+  text: string,
+  onEvent: (event: ChatEvent) => void,
+): Promise<ChatTurn> {
+  const response = await fetch(`/api/chats/${chatId}/messages/stream`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "text/event-stream" },
+    body: JSON.stringify({ text }),
+  });
+  if (!response.ok || !response.body) {
+    const body: { message?: string; detail?: string | null } | null = await response.json().catch(() => null);
+    const message = body?.message ?? `${response.status} ${response.statusText}`;
+    throw new Error(body?.detail ? `${message}: ${body.detail}` : message);
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    // Events are separated by a blank line; the last piece may still be incomplete.
+    const frames = buffer.split("\n\n");
+    buffer = frames.pop() ?? "";
+    for (const frame of frames) {
+      const data = frame
+        .split("\n")
+        .filter((line) => line.startsWith("data: "))
+        .map((line) => line.slice(6))
+        .join("\n");
+      if (!data) continue;
+      const event = JSON.parse(data) as ChatEvent;
+      if (event.type === "turn") return event.turn;
+      if (event.type === "error") throw new Error(event.detail ? `${event.message}: ${event.detail}` : event.message);
+      onEvent(event);
+    }
+  }
+  throw new Error("The answer stream ended early.");
 }
 
 export interface ChatDetail {
@@ -160,8 +220,10 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
     ...init,
   });
   if (!response.ok) {
-    const detail = await response.json().catch(() => null);
-    throw new Error(detail?.detail ?? `${response.status} ${response.statusText}`);
+    // The API answers errors with { error, message, detail }: "Document not found: 01J…".
+    const body: { message?: string; detail?: string | null } | null = await response.json().catch(() => null);
+    const message = body?.message ?? `${response.status} ${response.statusText}`;
+    throw new Error(body?.detail ? `${message}: ${body.detail}` : message);
   }
   return response.json() as Promise<T>;
 }

@@ -3,19 +3,23 @@
 import argparse
 import sqlite3
 import sys
+import time
 from pathlib import Path
 from typing import get_args
 
-from attic.ask import ask
-from attic.code import find_projects, ingest_project
-from attic.config import Paths, get_paths
-from attic.db import connect, init_db
-from attic.extract import DocType, run_extract
-from attic.index import run_index
-from attic.ingest import ingest_file, ingest_inbox
-from attic.merge import merge_documents
-from attic.search import search
-from attic.text import requeue_word, run_ocr
+from attic.core import config
+from attic.core.config import Paths, get_paths
+from attic.core.db import connect, init_db
+from attic.pipeline.code import find_projects, ingest_project
+from attic.pipeline.extract import DocType, run_extract
+from attic.pipeline.index import run_index
+from attic.pipeline.ingest import ingest_file, ingest_inbox, render_slides, render_word_files
+from attic.pipeline.merge import merge_documents
+from attic.pipeline.ocr import reorient_pages, requeue_word, run_ocr
+from attic.pipeline.textbooks import apply_books, propose_books
+from attic.schemas.ask import Answer
+from attic.services.ask_service import ask
+from attic.services.search_service import search
 
 
 def open_archive(paths: Paths) -> sqlite3.Connection:
@@ -136,6 +140,126 @@ def cmd_ingest_code(paths: Paths, args: argparse.Namespace) -> None:
     print(f"{len(projects)} projects")
 
 
+def cmd_reorient(paths: Paths, args: argparse.Namespace) -> None:
+    """Turn upright the page images of photos that were stored upside down or sideways.
+
+    Args:
+        paths (Paths): Archive locations.
+        args (argparse.Namespace): Parsed arguments (none used).
+    """
+    conn = open_archive(paths)
+    checked = turned = 0
+    for name, page_no, turn in reorient_pages(conn, paths):
+        checked += 1
+        if turn:
+            turned += 1
+            print(f"turned {turn:3} deg  {name} page {page_no}")
+    print(f"checked {checked} OCR'd pages; turned {turned}")
+
+
+def cmd_render_slides(paths: Paths, args: argparse.Namespace) -> None:
+    """Render slide images for PowerPoint decks that only have text.
+
+    Args:
+        paths (Paths): Archive locations.
+        args (argparse.Namespace): Parsed arguments (none used).
+    """
+    conn = open_archive(paths)
+    for name, slides, error in render_slides(conn, paths):
+        print(f"error  {name}: {error}" if error else f"{slides:4} slides  {name}")
+
+
+def cmd_render_word(paths: Paths, args: argparse.Namespace) -> None:
+    """Render page images for Word files that only have text.
+
+    Args:
+        paths (Paths): Archive locations.
+        args (argparse.Namespace): Parsed arguments (none used).
+    """
+    conn = open_archive(paths)
+    done = 0
+    for name, pages, error in render_word_files(conn, paths):
+        print(f"error  {name}: {error}" if error else f"{pages:4} pages  {name}")
+        done += not error
+    if done:
+        print("now run `attic ocr` and then `attic index` to read and index the new pages")
+
+
+def cmd_mark_textbooks(paths: Paths, args: argparse.Namespace) -> None:
+    """Find published books filed under another type and change them to `textbook`.
+
+    Books extracted before the `textbook` type existed were filed as other, record,
+    schoolwork, and so on. The model reads each long PDF's first pages and decides;
+    the list is printed, then saved on a "y" (or straight away with `--yes`).
+
+    Args:
+        paths (Paths): Archive locations.
+        args (argparse.Namespace): Parsed arguments: `yes` saves without asking.
+    """
+    conn = open_archive(paths)
+    books = []
+    for p in propose_books(conn):
+        mark = "BOOK" if p.is_book else "keep"
+        print(
+            f"{mark}  {p.doc_type or '?':10} {p.page_count:5}p  {p.title or p.source_filename}  ({p.reason})"
+        )
+        if p.is_book:
+            books.append(p.doc_id)
+    if not books:
+        print("no books to mark")
+        return
+    if (
+        not args.yes
+        and input(f"\nChange these {len(books)} documents to textbook? [y/N] ").strip().lower() != "y"
+    ):
+        print("nothing changed")
+        return
+    apply_books(conn, books)
+    print(f"changed {len(books)} documents to textbook. Run `attic index` so search sees the new type.")
+
+
+def print_answer(paths: Paths, answer: Answer) -> None:
+    """Print an answer with its note, sources (and how each was graded), or SQL.
+
+    Args:
+        paths (Paths): Archive locations.
+        answer (Answer): The answer to print.
+    """
+    print(answer.text)
+    if answer.note:
+        print(f"\n(note: {answer.note})")
+    if answer.sources:
+        print("\nSources:")
+        for n, h in enumerate(answer.sources, start=1):
+            when = h.date_start or "undated"
+            verdict = f"{h.verdict}: " if h.verdict else ""
+            print(
+                f"  [{n}] {verdict}{h.title or '(untitled)'} ({h.doc_type or '?'}, {when}, page {h.page_no})"
+            )
+            # A text-native file has no page image, so name the file it came from instead.
+            where = paths.archive / h.image_path if h.image_path else h.source_filename
+            print(f"      {where}")
+    if answer.sql:
+        print(f"\nSQL ({len(answer.rows)} row(s)):\n  {answer.sql}")
+
+
+def cmd_eval(paths: Paths, args: argparse.Namespace) -> None:
+    """Ask a fixed list of questions with the real model and print each answer and its time.
+
+    Args:
+        paths (Paths): Archive locations.
+        args (argparse.Namespace): Parsed arguments: `questions`, or none for `EVAL_QUESTIONS`.
+    """
+    conn = open_archive(paths)
+    questions = args.questions or list(config.EVAL_QUESTIONS)
+    for n, question in enumerate(questions, start=1):
+        print(f"{'=' * 80}\n[{n}/{len(questions)}] {question}\n")
+        start = time.monotonic()
+        answer = ask(conn, paths, question)
+        print_answer(paths, answer)
+        print(f"\n({answer.route}, {time.monotonic() - start:.0f}s)")
+
+
 def cmd_extract(paths: Paths, args: argparse.Namespace) -> None:
     """Extract metadata for every document whose text is ready, printing a line per document.
 
@@ -221,20 +345,7 @@ def cmd_ask(paths: Paths, args: argparse.Namespace) -> None:
         args (argparse.Namespace): Parsed arguments: `question` words.
     """
     conn = open_archive(paths)
-    answer = ask(conn, paths, " ".join(args.question))
-    print(answer.text)
-    if answer.note:
-        print(f"\n(note: {answer.note})")
-    if answer.sources:
-        print("\nSources:")
-        for n, h in enumerate(answer.sources, start=1):
-            when = h.date_start or "undated"
-            print(f"  [{n}] {h.title or '(untitled)'} ({h.doc_type or '?'}, {when}, page {h.page_no})")
-            # A text-native file has no page image, so name the file it came from instead.
-            where = paths.archive / h.image_path if h.image_path else h.source_filename
-            print(f"      {where}")
-    if answer.sql:
-        print(f"\nSQL ({len(answer.rows)} row(s)):\n  {answer.sql}")
+    print_answer(paths, ask(conn, paths, " ".join(args.question)))
 
 
 def cmd_merge(paths: Paths, args: argparse.Namespace) -> None:
@@ -259,7 +370,7 @@ def cmd_serve(paths: Paths, args: argparse.Namespace) -> None:
         paths (Paths): Archive locations.
         args (argparse.Namespace): Parsed arguments: `host`, `port`, `reload`.
     """
-    from attic.api import serve
+    from attic.main import serve
 
     open_archive(paths).close()
     print(f"API on http://{args.host}:{args.port}  (archive: {paths.archive})")
@@ -352,6 +463,32 @@ def main(argv: list[str] | None = None) -> None:
     p_ask = sub.add_parser("ask", help="ask a question in plain English")
     p_ask.add_argument("question", nargs="+", help="the question")
     p_ask.set_defaults(func=cmd_ask)
+
+    # Reorient command
+    p_reorient = sub.add_parser("reorient", help="turn upright page images stored upside down or sideways")
+    p_reorient.set_defaults(func=cmd_reorient)
+
+    # Render-slides command
+    p_slides = sub.add_parser(
+        "render-slides", help="render slide images for PowerPoint decks (needs LibreOffice)"
+    )
+    p_slides.set_defaults(func=cmd_render_slides)
+
+    # Render-word command
+    p_word = sub.add_parser("render-word", help="render page images for Word files (needs LibreOffice)")
+    p_word.set_defaults(func=cmd_render_word)
+
+    # Mark-textbooks command
+    p_books = sub.add_parser(
+        "mark-textbooks", help="find published books filed under another type; mark them"
+    )
+    p_books.add_argument("--yes", action="store_true", help="save without asking")
+    p_books.set_defaults(func=cmd_mark_textbooks)
+
+    # Eval command
+    p_eval = sub.add_parser("eval", help="ask a set of test questions with the real model and time each")
+    p_eval.add_argument("questions", nargs="*", help="questions to ask (default: the built-in set)")
+    p_eval.set_defaults(func=cmd_eval)
 
     # Merge command
     p_merge = sub.add_parser("merge", help="combine documents (e.g. separately photographed pages) into one")
